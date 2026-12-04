@@ -1,3 +1,4 @@
+import Control.Monad (guard)
 import Data.List ((!?))
 import Data.Maybe
 
@@ -16,7 +17,7 @@ import Data.Maybe
 -- Enumerate columns
 -- For each char if #, look for another # in the same row
 -- If found, take the distance and ensure other #s exist
--- If yes, return all four corners
+-- If yes, pure all four corners
 
 main :: IO ()
 main = do
@@ -24,7 +25,9 @@ main = do
   actual <- readFile "3/actual.txt"
   _ <- putStrLn (solve example)
   _ <- putStrLn (solve actual)
-  return ()
+  _ <- putStrLn ("Part 2 example: " ++ (solve2 example))
+  _ <- putStrLn ("Part 2 actual: " ++ (solve2 actual))
+  pure ()
 
 solve :: String -> String
 solve input = show $ length (searchSquares (lines input))
@@ -71,3 +74,59 @@ tileAt :: World -> Coordinate -> Maybe Char
 tileAt world coordinate = do
   row <- world !? y coordinate
   row !? x coordinate
+
+-- For part 2, we will be enumerating all the corners again.
+-- But this time, the distance won't be scalar, it will be a vec value
+-- Plan is, find a corner, then get all the corners that come after it in the x axis
+-- Once we get all these, get the distance vector
+-- Then apply the distance vector to both corners and see if it's a square, if it is, we're good to go
+-- Once we get the distance vec of b - a (vec going from top left to top right)
+-- We will apply that to top left by first swapping the components
+-- then again swap the components and apply it to the top right corner
+-- .#...
+-- ...#.
+-- #....
+-- ..#..
+-- -----
+-- ...#.
+-- .#...
+-- ....#
+-- ..#..
+
+solve2 :: String -> String
+solve2 input = show (length (searchSquares2 (lines input)))
+
+searchSquares2 :: World -> [Square]
+searchSquares2 world = do
+  (rowY, row) <- zip [0 ..] world
+  (tileX, '#') <- zip [0 ..] row
+  squaresWithTopLeft2 world Coordinate {x = tileX, y = rowY}
+
+squaresWithTopLeft2 :: World -> Coordinate -> [Square]
+squaresWithTopLeft2 world topLeft = do
+  topRight <- cornersAtRight
+  maybeToList (lookUpSquareAtTopLeftTopRight2 world topLeft topRight)
+  where
+    cornersAtRight = cornersAtRightOf world topLeft
+
+lookUpSquareAtTopLeftTopRight2 :: World -> Coordinate -> Coordinate -> Maybe Square
+lookUpSquareAtTopLeftTopRight2 world topLeft topRight = do
+  guard (deltaY >= 0)
+  '#' <- tileAt world bottomLeftCoordinate
+  '#' <- tileAt world bottomRightCoordinate
+  pure (topLeft, topRight, bottomLeftCoordinate, bottomRightCoordinate)
+  where
+    deltaX = x topRight - x topLeft
+    deltaY = y topRight - y topLeft
+    plusX = -deltaY
+    plusY = deltaX
+    bottomLeftCoordinate = Coordinate {x = plusX + x topLeft, y = plusY + y topLeft}
+    bottomRightCoordinate = Coordinate {x = plusX + x topRight, y = plusY + y topRight}
+
+cornersAtRightOf :: World -> Coordinate -> [Coordinate]
+cornersAtRightOf world at =
+  [ Coordinate {x = tileX, y = rowY}
+  | (rowY, row) <- zip [0 ..] world,
+    (tileX, '#') <- zip [0 ..] row,
+    tileX > x at
+  ]
